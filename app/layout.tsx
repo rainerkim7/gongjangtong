@@ -37,10 +37,11 @@ export const metadata: Metadata = {
     ],
     apple: '/apple-icon.png',
   },
+  manifest: '/manifest.json',
 }
 
 export const viewport: Viewport = {
-  themeColor: '#1a2233', /* 새로운 브랜드 컬러 (딥 인디고) */
+  themeColor: '#3b5880', /* 스틸 블루 톤에 어울리는 상단바 배경색 */
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
