@@ -1,0 +1,175 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* [한글 주석] 모바일(기본) 기준 폰트 크기를 16px -> 17px로 약 6.25% 확대 */
+  font-size: 106.25%;
+
+  /* 라이트 모드: themedirealty.com 로열 블루 & 소프트 그레이 팔레트 */
+  --background: oklch(0.985 0.005 240); /* 연한 회색톤 배경 (#fafafa 상당) */
+  --foreground: oklch(0.15 0.01 240); /* 어두운 다크 그레이 텍스트 (#222222 상당) */
+  
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.15 0.01 240);
+  
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.15 0.01 240);
+  
+  /* 마이페이지 브랜드 컬러 (로열 블루 스킴에 맞게 보정) */
+  --navy: oklch(0.25 0.1 264); /* 딥 로열 네이비 */
+  --navy-light: oklch(0.45 0.22 264); /* 로열 블루 포커스 */
+  --orange: oklch(0.65 0.18 42);
+  --orange-light: oklch(0.75 0.15 42);
+  --steel: oklch(0.55 0.015 240);
+
+  --primary: oklch(0.35 0.28 264); /* themedirealty.com 로열 블루 메인 컬러 (#0023b6) */
+  --primary-foreground: oklch(1 0 0); /* 선명한 흰색 텍스트 */
+  
+  --secondary: oklch(0.95 0.02 264); /* 아주 연한 파란색이 도는 회색조 */
+  --secondary-foreground: oklch(0.35 0.28 264);
+  
+  --muted: oklch(0.95 0.01 240);
+  --muted-foreground: oklch(0.45 0.01 240);
+  
+  --accent: oklch(0.92 0.04 264); /* 호버 또는 포인터용 소프트 블루 */
+  --accent-foreground: oklch(0.35 0.28 264);
+  
+  --destructive: oklch(0.55 0.18 25);
+  --destructive-foreground: oklch(0.98 0.01 245);
+  
+  --border: oklch(0.90 0.01 240); /* 선명하고 정돈된 경계선 (#ddd 상당) */
+  --input: oklch(0.90 0.01 240);
+  --ring: oklch(0.35 0.28 264); /* 로열 블루 링 */
+  
+  --chart-1: oklch(0.35 0.28 264);
+  --chart-2: oklch(0.45 0.22 264);
+  --chart-3: oklch(0.55 0.15 240);
+  --chart-4: oklch(0.75 0.15 180);
+  --chart-5: oklch(0.85 0.12 160);
+  
+  --radius: 0.5rem; /* themedirealty.com 스타일의 단정하고 직관적인 라운딩 */
+  
+  --sidebar: oklch(0.98 0.01 240);
+  --sidebar-foreground: oklch(0.2 0.03 240);
+  --sidebar-primary: oklch(0.42 0.10 240); /* 스틸 블루 - 은은하고 모던한 차분함 */
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.93 0.03 240);
+  --sidebar-accent-foreground: oklch(0.35 0.28 264);
+  --sidebar-border: oklch(0.90 0.01 240);
+  --sidebar-ring: oklch(0.35 0.28 264);
+}
+
+/* [한글 주석] 데스크톱(768px 이상) 환경에서는 원래 기본 폰트 크기(16px = 100%)로 복원 */
+@media (min-width: 768px) {
+  :root {
+    font-size: 100%;
+  }
+}
+
+.dark {
+  /* 다크 모드: 깊이감 있는 옵시디언 딥 블루-그레이 팔레트 */
+  --background: oklch(0.14 0.02 264); /* 아주 어두운 블루블랙 */
+  --foreground: oklch(0.95 0.01 240);
+  
+  --card: oklch(0.18 0.02 264);
+  --card-foreground: oklch(0.95 0.01 240);
+  
+  --popover: oklch(0.18 0.02 264);
+  --popover-foreground: oklch(0.95 0.01 240);
+  
+  /* 마이페이지 브랜드 컬러 (다크모드 대응) */
+  --navy: oklch(0.20 0.01 264);
+  --navy-light: oklch(0.26 0.01 264);
+  --orange: oklch(0.488 0.243 264.376);
+  --orange-light: oklch(0.627 0.265 303.9);
+  --steel: oklch(0.26 0.01 264);
+
+  --primary: oklch(0.6 0.18 264); /* 다크모드 대응 파스텔 블루 */
+  --primary-foreground: oklch(0.14 0.02 264);
+  
+  --secondary: oklch(0.25 0.03 264);
+  --secondary-foreground: oklch(0.95 0.01 240);
+  
+  --muted: oklch(0.25 0.03 264);
+  --muted-foreground: oklch(0.7 0.02 240);
+  
+  --accent: oklch(0.28 0.05 264);
+  --accent-foreground: oklch(0.95 0.01 240);
+  
+  --destructive: oklch(0.45 0.15 25);
+  --destructive-foreground: oklch(0.95 0.01 240);
+  
+  --border: oklch(0.25 0.03 264);
+  --input: oklch(0.25 0.03 264);
+  --ring: oklch(0.6 0.18 264);
+  
+  --sidebar: oklch(0.16 0.02 264);
+  --sidebar-foreground: oklch(0.95 0.01 240);
+  --sidebar-primary: oklch(0.52 0.10 240); /* 다크모드 스틸 블루 - 약간 밝게 조정 */
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.25 0.03 264);
+  --sidebar-accent-foreground: oklch(0.95 0.01 240);
+  --sidebar-border: oklch(0.25 0.03 264);
+  --sidebar-ring: oklch(0.6 0.18 264);
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  
+  /* 마이페이지 컬러 테마 매핑 */
+  --color-navy: var(--navy);
+  --color-navy-light: var(--navy-light);
+  --color-orange: var(--orange);
+  --color-orange-light: var(--orange-light);
+  --color-steel: var(--steel);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    /* [한글 주석] themedirealty.com의 특징인 자간 압축(-1px)을 반영 */
+    letter-spacing: -0.03em;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}

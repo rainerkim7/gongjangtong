@@ -1,0 +1,688 @@
+﻿diff --git a/app/listings/[id]/page.tsx b/app/listings/[id]/page.tsx
+index 1b9b9b0..39c7f43 100644
+--- a/app/listings/[id]/page.tsx
++++ b/app/listings/[id]/page.tsx
+@@ -1,6 +1,6 @@
+ "use client"
+ 
+-import { useState, use } from "react"
++import { useState, use, useEffect } from "react"
+ import Link from "next/link"
+ import { useRouter } from "next/navigation"
+ import { Header } from "@/components/layout/header"
+@@ -52,9 +52,16 @@ import {
+   Flame,
+   FileText,
+   AlertCircle,
++  Loader2,
++  Edit2,
+ } from "lucide-react"
++import { createClient } from "@/lib/supabase/client"
++import { toast } from "sonner"
++import { AuthModal } from "@/components/auth/auth-modal"
++import { format } from "date-fns"
++import { ko } from "date-fns/locale/ko"
+ 
+-// Mock data - ?ㅼ젣濡쒕뒗 API?먯꽌 媛?몄샂
++// Mock data - ?ㅼ젣 ?섏쭛?섏? ?딅뒗 Mock 留ㅻЪ ID("1")瑜??鍮꾪븳 ?대갚 ?곗씠?? const mockListing = {
+   id: "1",
+   title: "?덉꽦 怨듭옣 (?좎텞湲?",
+@@ -91,7 +98,7 @@ const mockListing = {
+ 二쇱슂 ?뱀쭠:
+ - 2021??以怨듬맂 ?좎텞湲??쒖꽕
+ - ?꾧린 利앹꽕 媛??(?꾩옱 500kW, 理쒕? 1,000kW)
+-- 痢듦퀬 10m濡??ㅼ뼇???쒖“???곹빀
++- 痢듦퀬 10m濡??쒖“???곹빀
+ - 二쇱감??50? ?댁긽 ?섏슜 媛?? - ?붾Ъ ?쇱쟻??蹂꾨룄 蹂댁쑀
+ 
+@@ -138,35 +145,515 @@ const mockListing = {
+ export default function ListingDetailPage({ params }: { params: Promise<{ id: string }> }) {
+   const { id } = use(params)
+   const router = useRouter()
++  const [listing, setListing] = useState<any | null>(null)
++  const [loading, setLoading] = useState(true)
++  const [currentUser, setCurrentUser] = useState<any | null>(null)
++  const [authModalOpen, setAuthModalOpen] = useState(false)
++  const [negotiationHistory, setNegotiationHistory] = useState<any[]>([])
++
+   const [isFavorite, setIsFavorite] = useState(false)
+   const [showNegotiateDialog, setShowNegotiateDialog] = useState(false)
+   const [showContactDialog, setShowContactDialog] = useState(false)
+   const [negotiateAmount, setNegotiateAmount] = useState("")
+   const [negotiateMessage, setNegotiateMessage] = useState("")
+   const [contactMessage, setContactMessage] = useState("")
++  const [submitting, setSubmitting] = useState(false)
++
++  // Supabase ?대씪?댁뼵??+  const supabase = createClient()
++
++  // ?ㅼ떆媛??μ젙 ?쒖븞(媛寃??쒖븞) 湲곕줉 議고쉶
++  const fetchNegotiationHistory = async (propId: string) => {
++    try {
++      const { data: rooms } = await supabase
++        .from("chat_rooms")
++        .select("id")
++        .eq("property_id", propId)
++
++      if (rooms && rooms.length > 0) {
++        const roomIds = rooms.map((r: any) => r.id)
++        const { data: offers } = await supabase
++          .from("price_offers")
++          .select("id, offer_price, status, created_at, sender_id")
++          .in("room_id", roomIds)
++          .order("created_at", { ascending: false })
++
++        if (offers && offers.length > 0) {
++          const senderIds = [...new Set(offers.map((o: any) => o.sender_id))]
++          const { data: senders } = await supabase
++            .from("users")
++            .select("id, name")
++            .in("id", senderIds)
++
++          const sendersMap = new Map(senders?.map((s: any) => [s.id, s.name]) || [])
++          const mappedHistory = offers.map((o: any) => ({
++            user: sendersMap.get(o.sender_id) || "援щℓ?щ쭩??,
++            amount: `${o.offer_price.toLocaleString()}留뚯썝`,
++            date: o.created_at ? format(new Date(o.created_at), "yyyy-MM-dd") : "-",
++            status: o.status === "pending" ? "?湲곗쨷" : o.status === "accepted" ? "?섎씫" : "嫄곗젅"
++          }))
++          setNegotiationHistory(mappedHistory)
++        }
++      }
++    } catch (err) {
++      console.error("?μ젙 ?댁뿭 議고쉶 ?먮윭:", err)
++    }
++  }
++
++  // ?곗씠??議고쉶 濡쒖쭅
++  useEffect(() => {
++    const initData = async () => {
++      setLoading(true)
++      try {
++        // 1. ?꾩옱 ?ъ슜???몄뀡 ?뺤씤
++        const { data: { user } } = await supabase.auth.getUser()
++        setCurrentUser(user)
++
++        // 2. Mock 留ㅻЪ(ID: "1") 遺꾧린 泥섎━
++        if (id === "1") {
++          setListing(mockListing)
++          setNegotiationHistory(mockListing.negotiationHistory)
++          setIsFavorite(false)
++          setLoading(false)
++          return
++        }
++
++        // 3. ?ㅼ젣 DB 留ㅻЪ 議고쉶 (?깅줉 以묎컻???깅줉???좎? ?곗씠??議곗씤)
++        const { data: item, error: fetchError } = await supabase
++          .from("properties")
++          .select(`
++            *,
++            users:agent_id (
++              id,
++              name,
++              email,
++              company_name,
++              phone_number,
++              office_phone,
++              profile_image_url
++            )
++          `)
++          .eq("id", id)
++          .maybeSingle()
++
++        if (fetchError) {
++          throw fetchError
++        }
++
++        if (!item) {
++          toast.error("留ㅻЪ??李얠쓣 ???놁뒿?덈떎.")
++          router.push("/listings")
++          return
++        }
++
++        // 4. 議고쉶??views) 利앷? 泥섎━ (?숈떆???덉쟾?섍쾶 DB ?⑥씪媛??낅뜲?댄듃)
++        await supabase
++          .from("properties")
++          .update({ views: (item.views || 0) + 1 })
++          .eq("id", id)
++
++        // 5. 李?愿???깅줉) ?곹깭 ?뺤씤
++        if (user) {
++          const { data: likeData } = await supabase
++            .from("property_likes")
++            .select("id")
++            .eq("property_id", id)
++            .eq("user_id", user.id)
++            .maybeSingle()
++          
++          setIsFavorite(!!likeData)
++        }
++
++        // 6. DB 留ㅻЪ 洹쒓꺽 留ㅽ븨
++        const landAreaNum = Number(item.land_area || 0)
++        const landAreaPyung = landAreaNum ? Math.round(landAreaNum * 0.3025) : 0
++        const landAreaStr = landAreaPyung > 0 ? `${landAreaPyung}??(${landAreaNum.toLocaleString()}??` : "-"
++
++        const buildingAreaNum = Number(item.building_area || 0)
++        const buildingAreaPyung = buildingAreaNum ? Math.round(buildingAreaNum * 0.3025) : 0
++        const buildingAreaStr = buildingAreaPyung > 0 ? `${buildingAreaPyung}??(${buildingAreaNum.toLocaleString()}??` : "-"
++
++        const totalFloorAreaNum = Number(item.total_floor_area || 0)
++        const totalFloorAreaPyung = totalFloorAreaNum ? Math.round(totalFloorAreaNum * 0.3025) : 0
++        const totalFloorAreaStr = totalFloorAreaPyung > 0 ? `${totalFloorAreaPyung}??(${totalFloorAreaNum.toLocaleString()}??` : "-"
++
++        const transactionName = item.transaction_type === "sale" ? "留ㅻℓ" : "?꾨?"
++
++        const typeLabels: Record<string, string> = {
++          factory_warehouse: "怨듭옣/李쎄퀬",
++          knowledge_industry_center: "吏?앹궛?낆꽱??,
++          factory_site: "怨듭옣 遺吏",
++          land: "?좎?",
++          building: "嫄대Ъ"
++        }
++        const typeName = typeLabels[item.property_type] || "湲고?"
++
++        let priceStr = ""
++        if (item.transaction_type === "rent") {
++          const depositStr = item.deposit ? `蹂댁쬆湲?${item.deposit}${item.deposit_unit || "留뚯썝"}` : ""
++          const rentStr = item.price ? `??${item.price}${item.price_unit || "留뚯썝"}` : ""
++          priceStr = depositStr && rentStr ? `${depositStr} / ${rentStr}` : (rentStr || depositStr || "臾몄쓽")
++        } else {
++          priceStr = item.price ? `${item.price}${item.price_unit || "??}` : "臾몄쓽"
++        }
++
++        // ?됰떦媛 怨꾩궛
++        let priceValue = 0
++        if (item.price) {
++          const unit = item.price_unit || ""
++          if (unit.includes("??)) {
++            priceValue = item.price * 100000000
++          } else if (unit.includes("泥쒕쭔??)) {
++            priceValue = item.price * 10000000
++          } else if (unit.includes("諛깅쭔??) || unit.includes("諛?)) {
++            priceValue = item.price * 1000000
++          } else {
++            priceValue = item.price * 10000
++          }
++        }
++
++        let pricePerPyeong = ""
++        if (item.transaction_type === "sale" && priceValue > 0 && landAreaPyung > 0) {
++          const perPyeong = Math.round((priceValue / landAreaPyung) / 10000)
++          pricePerPyeong = `${perPyeong.toLocaleString()}留뚯썝/??
++        } else if (item.transaction_type === "rent" && item.price && landAreaPyung > 0) {
++          const monthlyVal = item.price // 留뚯썝 ?⑥쐞
++          const perPyeong = Math.round(monthlyVal / landAreaPyung)
++          pricePerPyeong = `??${perPyeong.toLocaleString()}留뚯썝/??
++        }
++
++        // ?쒖꽕 ?꾪솴(features) ?숈쟻 援ъ꽦
++        const features = []
++        if (item.electricity_capacity) {
++          features.push({ icon: Zap, label: "?꾧린", value: item.electricity_capacity })
++        }
++        if (item.facility_notes) {
++          const notes = item.facility_notes
++          if (notes.includes("[?⑹닔]")) {
++            const match = notes.match(/\[?⑹닔\]\s*([^\n]+)/)
++            if (match) features.push({ icon: Droplets, label: "?⑹닔", value: match[1] })
++          }
++          if (notes.includes("[媛??")) {
++            const match = notes.match(/\[媛??]\s*([^\n]+)/)
++            if (match) features.push({ icon: Flame, label: "媛??, value: match[1] })
++          }
++          if (notes.includes("[怨듭옣?깅줉?щ?]")) {
++            features.push({ icon: FileText, label: "?명뿀媛", value: "怨듭옣?깅줉 ?꾨즺" })
++          } else if (notes.includes("[?섍꼍?곹뼢?됯?]")) {
++            features.push({ icon: FileText, label: "?명뿀媛", value: "?섍꼍?곹뼢?됯? ??? })
++          }
++        }
++        if (item.parking_count) {
++          features.push({ icon: Car, label: "二쇱감", value: item.parking_count })
++        }
++        if (item.ceiling_height) {
++          features.push({ icon: Building2, label: "痢듦퀬", value: item.ceiling_height })
++        }
++
++        if (features.length === 0) {
++          features.push({ icon: FileText, label: "?명뿀媛", value: "怨듭옣?깅줉 ?꾨즺" })
++        }
++
++        const isNew = item.created_at
++          ? (new Date().getTime() - new Date(item.created_at).getTime()) < 7 * 24 * 60 * 60 * 1000
++          : false
++
++        // ?대떦???뺣낫 留ㅽ븨
++        const agentName = item.contact_name || item.users?.name || "?깅줉???뺣낫 ?놁쓬"
++        const agentCompany = item.is_realtor ? (item.users?.company_name || "?깅줉 媛쒖뾽以묎컻??) : "媛쒖씤 ?깅줉??
++        const agentPhone = item.phone_number || item.users?.phone_number || item.users?.office_phone || "010-0000-0000"
++        const agentEmail = item.email || item.users?.email || ""
++        const agentImage = item.users?.profile_image_url || "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=200&h=200&fit=crop"
++
++        const formattedListing = {
++          id: item.id,
++          title: item.title || "?쒕ぉ ?놁쓬",
++          type: item.property_type,
++          typeName,
++          transactionType: item.transaction_type,
++          transactionName,
++          price: priceStr,
++          priceValue,
++          pricePerPyeong,
++          address: item.address + (item.detail_address ? ` ${item.detail_address}` : ""),
++          region: item.region,
++          landArea: landAreaStr,
++          buildingArea: buildingAreaStr,
++          totalFloorArea: totalFloorAreaStr,
++          direction: item.direction || "-",
++          officeCount: item.office_count || "-",
++          parkingCount: item.parking_count || "-",
++          elevatorCount: item.elevator_count || "-",
++          electricityCapacity: item.electricity_capacity || "-",
++          hoist: item.hoist || "-",
++          approvalDate: item.approval_date || "-",
++          moveInDate: item.move_in_date || "-",
++          facilityNotes: item.facility_notes || "?놁쓬",
++          floors: item.floors || "-",
++          ceilingHeight: item.ceiling_height || "-",
++          images: (item.images && item.images.length > 0) ? item.images : [
++            "https://images.unsplash.com/photo-1582268611958-ebfd161ef9cf?w=1200&h=800&fit=crop"
++          ],
++          description: item.description || "",
++          features,
++          isNew,
++          isPremium: !!item.is_premium,
++          views: (item.views || 0) + 1,
++          likes: item.likes || 0,
++          createdAt: item.created_at ? format(new Date(item.created_at), "yyyy-MM-dd", { locale: ko }) : "-",
++          agent_id: item.agent_id,
++          agent: {
++            id: item.agent_id || "default",
++            name: agentName,
++            company: agentCompany,
++            image: agentImage,
++            phone: agentPhone,
++            email: agentEmail,
++            rating: 4.9,
++            reviews: 156,
++            deals: 245,
++            verified: true,
++            responseTime: "?됯퇏 30遺????묐떟"
++          }
++        }
++
++        setListing(formattedListing)
++
++        // 7. ?ㅼ떆媛??μ젙 ?쒖븞(媛寃??쒖븞) 湲곕줉 議고쉶
++        await fetchNegotiationHistory(id)
++
++      } catch (err: any) {
++        console.error("留ㅻЪ ?곸꽭 議고쉶 ?ㅻ쪟:", err)
++        toast.error("留ㅻЪ ?뺣낫瑜?遺덈윭?ㅻ뒗 ???ㅽ뙣?덉뒿?덈떎.")
++      } finally {
++        setLoading(false)
++      }
++    }
++
++    initData()
++  }, [id])
++
++  // 李쒗븯湲?踰꾪듉 ?좉? ?몃뱾??+  const handleToggleFavorite = async () => {
++    if (!currentUser) {
++      setAuthModalOpen(true)
++      return
++    }
++
++    try {
++      if (isFavorite) {
++        const { error } = await supabase
++          .from("property_likes")
++          .delete()
++          .eq("property_id", listing.id)
++          .eq("user_id", currentUser.id)
++
++        if (error) throw error
+ 
+-  const listing = mockListing // ?ㅼ젣濡쒕뒗 id濡?API ?몄텧
++        await supabase
++          .from("properties")
++          .update({ likes: Math.max(0, (listing.likes || 0) - 1) })
++          .eq("id", listing.id)
+ 
+-  const handleNegotiate = () => {
+-    // ?ㅼ젣濡쒕뒗 API ?몄텧
+-    console.log("?μ젙 ?쒖븞:", { amount: negotiateAmount, message: negotiateMessage })
+-    setShowNegotiateDialog(false)
+-    setNegotiateAmount("")
+-    setNegotiateMessage("")
++        setListing((prev: any) => prev ? { ...prev, likes: Math.max(0, (prev.likes || 0) - 1) } : null)
++        setIsFavorite(false)
++        toast.success("愿??留ㅻЪ?먯꽌 ?쒖쇅?섏뿀?듬땲??")
++      } else {
++        const { error } = await supabase
++          .from("property_likes")
++          .insert({
++            property_id: listing.id,
++            user_id: currentUser.id
++          })
++
++        if (error) throw error
++
++        await supabase
++          .from("properties")
++          .update({ likes: (listing.likes || 0) + 1 })
++          .eq("id", listing.id)
++
++        setListing((prev: any) => prev ? { ...prev, likes: (prev.likes || 0) + 1 } : null)
++        setIsFavorite(true)
++        toast.success("愿??留ㅻЪ濡??깅줉?섏뿀?듬땲??")
++      }
++    } catch (err: any) {
++      toast.error("愿???깅줉 泥섎━ 以??ㅻ쪟媛 諛쒖깮?덉뒿?덈떎.")
++    }
++  }
++
++  // 媛寃??μ젙 ?쒖븞 ?몃뱾??+  const handleNegotiate = async () => {
++    if (!currentUser) {
++      setAuthModalOpen(true)
++      return
++    }
++
++    const price = parseInt(negotiateAmount.replace(/[^0-9]/g, ""))
++    if (isNaN(price) || price <= 0) {
++      toast.error("?щ컮瑜??쒖븞 媛寃⑹쓣 ?낅젰??二쇱꽭??")
++      return
++    }
++
++    if (listing.agent_id === currentUser.id) {
++      toast.error("蹂몄씤???깅줉??留ㅻЪ?먮뒗 ?μ젙 ?쒖븞??蹂대궪 ???놁뒿?덈떎.")
++      return
++    }
++
++    setSubmitting(true)
++    try {
++      // 1. ?대떦 留ㅻЪ????붾갑(chat_rooms) ?뺤씤 ?먮뒗 ?좉퇋 ?앹꽦
++      const { data: existingRoom } = await supabase
++        .from("chat_rooms")
++        .select("id")
++        .eq("property_id", listing.id)
++        .eq("buyer_id", currentUser.id)
++        .maybeSingle()
++
++      let roomId = existingRoom?.id
++
++      if (!roomId) {
++        const { data: newRoom, error: roomError } = await supabase
++          .from("chat_rooms")
++          .insert({
++            property_id: listing.id,
++            buyer_id: currentUser.id,
++            seller_id: listing.agent_id || currentUser.id,
++            last_message: "媛寃??쒖븞??蹂대깉?듬땲??",
++            last_message_at: new Date().toISOString()
++          })
++          .select()
++          .single()
++
++        if (roomError) throw roomError
++        roomId = newRoom.id
++      }
++
++      // 2. 媛寃??쒖븞(price_offers) ?덉퐫???깅줉
++      const { data: offer, error: offerError } = await supabase
++        .from("price_offers")
++        .insert({
++          room_id: roomId,
++          sender_id: currentUser.id,
++          offer_price: price
++        })
++        .select()
++        .single()
++
++      if (offerError) throw offerError
++
++      // 3. 梨꾪똿 硫붿떆吏 ?꾩넚
++      const messageText = negotiateMessage.trim() 
++        ? `[媛寃??쒖븞] ${price.toLocaleString()}留뚯썝\n- 異붽? 硫붿떆吏: ${negotiateMessage.trim()}`
++        : `[媛寃??쒖븞] ${price.toLocaleString()}留뚯썝???쒖븞?덉뒿?덈떎.`
++
++      const { error: msgError } = await supabase
++        .from("chat_messages")
++        .insert({
++          room_id: roomId,
++          sender_id: currentUser.id,
++          message: messageText,
++          message_type: "offer",
++          offer_id: offer.id
++        })
++
++      if (msgError) throw msgError
++
++      // 4. ??붾갑 留덉?留?硫붿떆吏 諛???꾩뒪?ы봽 媛깆떊
++      await supabase
++        .from("chat_rooms")
++        .update({
++          last_message: "媛寃??쒖븞??蹂대깉?듬땲??",
++          last_message_at: new Date().toISOString()
++        })
++        .eq("id", roomId)
++
++      toast.success("?μ젙 ?쒖븞??怨듭옣???≪쑝濡??꾨떖?섏뿀?듬땲??")
++      setShowNegotiateDialog(false)
++      setNegotiateAmount("")
++      setNegotiateMessage("")
++      
++      // ?μ젙 紐⑸줉 ?덈줈怨좎묠
++      await fetchNegotiationHistory(listing.id)
++    } catch (err: any) {
++      console.error("?μ젙 泥섎━ ?ㅻ쪟:", err)
++      toast.error("?μ젙 ?쒖븞 以??먮윭媛 諛쒖깮?덉뒿?덈떎.")
++    } finally {
++      setSubmitting(false)
++    }
++  }
++
++  // 留ㅻЪ 臾몄쓽 ?깅줉 ?몃뱾??+  const handleContact = async () => {
++    if (!currentUser) {
++      setAuthModalOpen(true)
++      return
++    }
++
++    if (!contactMessage.trim()) {
++      toast.error("臾몄쓽 ?댁슜???낅젰?섏꽭??")
++      return
++    }
++
++    if (listing.agent_id === currentUser.id) {
++      toast.error("蹂몄씤???깅줉??留ㅻЪ?먮뒗 臾몄쓽瑜?蹂대궪 ???놁뒿?덈떎.")
++      return
++    }
++
++    setSubmitting(true)
++    try {
++      const { error } = await supabase
++        .from("property_inquiries")
++        .insert({
++          property_id: listing.id,
++          user_id: currentUser.id,
++          message: contactMessage.trim()
++        })
++
++      if (error) throw error
++
++      toast.success("臾몄쓽媛 ?깃났?곸쑝濡??꾨떖?섏뿀?듬땲??")
++      setShowContactDialog(false)
++      setContactMessage("")
++    } catch (err: any) {
++      console.error("臾몄쓽 ?꾩넚 ?ㅻ쪟:", err)
++      toast.error("臾몄쓽 ?꾩넚???ㅽ뙣?덉뒿?덈떎.")
++    } finally {
++      setSubmitting(false)
++    }
+   }
+ 
+-  const handleContact = () => {
+-    // ?ㅼ젣濡쒕뒗 API ?몄텧
+-    console.log("臾몄쓽:", { message: contactMessage })
+-    setShowContactDialog(false)
+-    setContactMessage("")
++  if (loading) {
++    return (
++      <div className="flex min-h-screen flex-col">
++        <Header />
++        <main className="flex-1 flex flex-col items-center justify-center py-40 bg-muted/10">
++          <Loader2 className="h-10 w-10 animate-spin text-primary mb-4" />
++          <p className="text-sm text-muted-foreground font-semibold">留ㅻЪ ?뺣낫瑜?遺덈윭?ㅻ뒗 以?..</p>
++        </main>
++        <Footer />
++      </div>
++    )
++  }
++
++  if (!listing) {
++    return (
++      <div className="flex min-h-screen flex-col">
++        <Header />
++        <main className="flex-1 flex flex-col items-center justify-center py-40 bg-muted/10">
++          <AlertCircle className="h-10 w-10 text-destructive mb-4" />
++          <p className="text-sm text-muted-foreground font-semibold">留ㅻЪ ?뺣낫瑜?李얠쓣 ???놁뒿?덈떎.</p>
++        </main>
++        <Footer />
++      </div>
++    )
+   }
+ 
+   return (
+     <div className="flex min-h-screen flex-col">
+       <Header />
+       
+-      <main className="flex-1">
++      <main className="flex-1 pb-24 lg:pb-0">
+         {/* Breadcrumb */}
+         <div className="border-b bg-muted/30">
+           <div className="mx-auto max-w-7xl px-4 py-3 lg:px-8">
+@@ -188,7 +675,7 @@ export default function ListingDetailPage({ params }: { params: Promise<{ id: st
+               {/* Image Gallery */}
+               <Carousel className="w-full">
+                 <CarouselContent>
+-                  {listing.images.map((image, index) => (
++                  {listing.images.map((image: string, index: number) => (
+                     <CarouselItem key={index}>
+                       <div className="relative aspect-[16/10] overflow-hidden rounded-xl">
+                         <img
+@@ -206,7 +693,7 @@ export default function ListingDetailPage({ params }: { params: Promise<{ id: st
+ 
+               {/* Thumbnails */}
+               <div className="flex gap-2 overflow-x-auto pb-2">
+-                {listing.images.map((image, index) => (
++                {listing.images.map((image: string, index: number) => (
+                   <div
+                     key={index}
+                     className="relative h-20 w-28 shrink-0 overflow-hidden rounded-lg border-2 border-transparent hover:border-primary cursor-pointer"
+@@ -222,13 +709,23 @@ export default function ListingDetailPage({ params }: { params: Promise<{ id: st
+ 
+               {/* Title & Info */}
+               <div>
+-                <div className="flex flex-wrap items-center gap-2">
+-                  {listing.isPremium && (
+-                    <Badge className="bg-market text-market-foreground">?꾨━誘몄뾼</Badge>
++                <div className="flex flex-wrap items-center justify-between gap-2">
++                  <div className="flex flex-wrap items-center gap-2">
++                    {listing.isPremium && (
++                      <Badge className="bg-market text-market-foreground">?꾨━誘몄뾼</Badge>
++                    )}
++                    {listing.isNew && <Badge variant="secondary">NEW</Badge>}
++                    <Badge variant="outline">{listing.typeName}</Badge>
++                    <Badge variant="outline">{listing.transactionName}</Badge>
++                  </div>
++                  {currentUser && currentUser.id === listing.agent_id && (
++                    <Button variant="outline" size="sm" className="h-8 border-blue-200 text-blue-600 hover:bg-blue-50 hover:text-blue-700" asChild>
++                      <Link href={`/listings/new?id=${listing.id}`}>
++                        <Edit2 className="h-3.5 w-3.5 mr-1.5" />
++                        留ㅻЪ ?뺣낫 ?섏젙
++                      </Link>
++                    </Button>
+                   )}
+-                  {listing.isNew && <Badge variant="secondary">NEW</Badge>}
+-                  <Badge variant="outline">{listing.typeName}</Badge>
+-                  <Badge variant="outline">{listing.transactionName}</Badge>
+                 </div>
+                 <h1 className="mt-3 text-2xl font-bold text-foreground lg:text-3xl">
+                   {listing.title}
+@@ -337,7 +834,7 @@ export default function ListingDetailPage({ params }: { params: Promise<{ id: st
+                   <Card>
+                     <CardContent className="p-6">
+                       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+-                        {listing.features.map((feature, index) => {
++                        {listing.features.map((feature: any, index: number) => {
+                           const Icon = feature.icon
+                           return (
+                             <div key={index} className="flex items-start gap-3 rounded-lg border p-4">
+@@ -365,9 +862,9 @@ export default function ListingDetailPage({ params }: { params: Promise<{ id: st
+                       </CardTitle>
+                     </CardHeader>
+                     <CardContent>
+-                      {listing.negotiationHistory.length > 0 ? (
++                      {negotiationHistory.length > 0 ? (
+                         <div className="space-y-3">
+-                          {listing.negotiationHistory.map((nego, index) => (
++                          {negotiationHistory.map((nego: any, index: number) => (
+                             <div
+                               key={index}
+                               className="flex items-center justify-between rounded-lg border p-4"
+@@ -536,7 +1033,7 @@ export default function ListingDetailPage({ params }: { params: Promise<{ id: st
+ 
+                     <div className="mt-4 flex items-center justify-center gap-4">
+                       <button
+-                        onClick={() => setIsFavorite(!isFavorite)}
++                        onClick={handleToggleFavorite}
+                         className="flex items-center gap-1 text-sm text-muted-foreground hover:text-destructive transition-colors"
+                       >
+                         <Heart
+@@ -627,6 +1124,47 @@ export default function ListingDetailPage({ params }: { params: Promise<{ id: st
+         </div>
+       </main>
+ 
++      {/* 紐⑤컮??湲곌린???섎떒 Sticky CTA 諛?(lg ?붾㈃ ?댁긽?먯꽌???④?) */}
++      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t bg-background/95 backdrop-blur-md p-4 pb-safe shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
++        <div className="mx-auto flex max-w-7xl items-center gap-2">
++          {currentUser && currentUser.id === listing.agent_id ? (
++            <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold h-11" asChild>
++              <Link href={`/listings/new?id=${listing.id}`}>
++                <Edit2 className="h-4 w-4 mr-2" />
++                留ㅻЪ ?뺣낫 ?섏젙?섍린
++              </Link>
++            </Button>
++          ) : (
++            <>
++              {/* ?꾪솕 嫄멸린 踰꾪듉: 以묎컻??踰덊샇濡?吏곸젒 ?ㅼ씠???곕룞 */}
++              <Button variant="outline" size="icon" className="shrink-0" asChild>
++                <a href={`tel:${listing.agent.phone}`} aria-label="?꾪솕 嫄멸린">
++                  <Phone className="h-4 w-4" />
++                </a>
++              </Button>
++              {/* ?붿긽 ?곷떞 踰꾪듉: ?뚮┝ ?앹뾽 ??紐⑥쓽 ?숈옉 */}
++              <Button variant="outline" size="icon" className="shrink-0" onClick={() => alert("?붿긽 ?곷떞 ?쒕퉬??以鍮?以묒엯?덈떎.")} aria-label="?붿긽 ?곷떞">
++                <Video className="h-4 w-4" />
++              </Button>
++              {/* 臾몄쓽?섍린 踰꾪듉: 湲곗〈 臾몄쓽 ?ㅼ씠?쇰줈洹??곹깭 蹂寃?*/}
++              <Button variant="outline" className="flex-1" onClick={() => setShowContactDialog(true)}>
++                <MessageCircle className="h-4 w-4 mr-1.5" />
++                臾몄쓽?섍린
++              </Button>
++              {/* ?μ젙?섍린 踰꾪듉: 湲곗〈 ?μ젙 ?ㅼ씠?쇰줈洹??곹깭 蹂寃?*/}
++              <Button className="flex-1 bg-market text-market-foreground hover:bg-market/90" onClick={() => setShowNegotiateDialog(true)}>
++                <Handshake className="h-4 w-4 mr-1.5" />
++                ?μ젙?섍린
++              </Button>
++            </>
++          )}
++        </div>
++      </div>
++
++      <AuthModal
++        open={authModalOpen}
++        onOpenChange={setAuthModalOpen}
++      />
+       <Footer />
+     </div>
+   )
